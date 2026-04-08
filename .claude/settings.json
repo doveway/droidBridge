@@ -1,0 +1,39 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(flutter --version)",
+      "Bash(xcode-select -p)",
+      "Bash(flutter create:*)",
+      "Bash(flutter pub:*)",
+      "Bash(flutter build:*)",
+      "Bash(rm -rf /tmp/mac2android_pkg_root)",
+      "Bash(mkdir -p /tmp/mac2android_pkg_root/Applications)",
+      "Bash(cp -R build/macos/Build/Products/Release/mac2android_transfer.app /tmp/mac2android_pkg_root/Applications/)",
+      "Bash(pkgbuild --root /tmp/mac2android_pkg_root --identifier com.mac2android.transfer --version 1.0.0 --install-location / build/Mac2AndroidTransfer-1.0.0.pkg)",
+      "Bash(open -R /Users/doveway-needed/Documents/FlutterApp/mac2AndroidTransfer/build/Mac2AndroidTransfer-1.0.0.pkg)",
+      "Bash(chmod -R u+w /Users/doveway-needed/Documents/FlutterApp/mac2AndroidTransfer/build/)",
+      "Bash(osascript -e 'tell application \"Terminal\" to do script \"sudo rm -rf \\\\\"/Users/doveway-needed/Documents/FlutterApp/mac2AndroidTransfer/build/macos\\\\\" && echo DONE_CLEAN\"')",
+      "Bash(/opt/homebrew/bin/adb devices:*)",
+      "Bash(/opt/homebrew/bin/adb kill-server:*)",
+      "Bash(/opt/homebrew/bin/adb start-server:*)",
+      "Bash(rm -rf /tmp/mac2android_stage)",
+      "Bash(mkdir -p /tmp/mac2android_stage/Applications)",
+      "Bash(cp -R build/macos/Build/Products/Release/mac2android_transfer.app /tmp/mac2android_stage/Applications/)",
+      "Bash(pkgbuild --root /tmp/mac2android_stage --identifier com.mac2android.transfer --version 1.0.0 --install-location / /Users/doveway-needed/Desktop/Mac2AndroidTransfer-1.0.0.pkg)",
+      "Read(//Users/doveway-needed/Desktop/**)",
+      "Bash(open -R /Users/doveway-needed/Desktop/Mac2AndroidTransfer-1.0.0.pkg)",
+      "Bash(cp -R \"build/macos/Build/Products/Release/mac2android_transfer.app\" /tmp/mac2android_stage/Applications/)",
+      "Bash(rm -rf /tmp/droidbridge_dmg)",
+      "Bash(mkdir /tmp/droidbridge_dmg)",
+      "Bash(cp -R \"build/macos/Build/Products/Release/mac2android_transfer.app\" \"/tmp/droidbridge_dmg/DroidBridge.app\")",
+      "Bash(ln -s /Applications \"/tmp/droidbridge_dmg/Applications\")",
+      "Bash(hdiutil create:*)",
+      "Bash(open /Users/doveway-needed/Desktop/DroidBridge.dmg)",
+      "Bash(flutter analyze:*)",
+      "Bash(gh auth:*)",
+      "Bash(git init:*)",
+      "Bash(git add:*)",
+      "Bash(git commit -m ':*)"
+    ]
+  }
+}
