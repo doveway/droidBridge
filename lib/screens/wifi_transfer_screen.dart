@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/wifi_server_service.dart';
 
@@ -17,6 +18,10 @@ class _WifiTransferScreenState extends State<WifiTransferScreen> {
   bool _starting = false;
   String? _error;
   final List<String> _receivedFiles = [];
+  List<String> _recentDirs = [];
+
+  static const _prefsKey = 'wifi_recent_dirs';
+  static const _maxRecent = 5;
 
   @override
   void initState() {
@@ -24,6 +29,25 @@ class _WifiTransferScreenState extends State<WifiTransferScreen> {
     _server.onFileReceived = (path) {
       if (mounted) setState(() => _receivedFiles.insert(0, path));
     };
+    _loadRecentDirs();
+  }
+
+  Future<void> _loadRecentDirs() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted) {
+      setState(() {
+        _recentDirs = prefs.getStringList(_prefsKey) ?? [];
+      });
+    }
+  }
+
+  Future<void> _saveRecentDir(String dir) async {
+    final updated = [dir, ..._recentDirs.where((d) => d != dir)]
+        .take(_maxRecent)
+        .toList();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_prefsKey, updated);
+    if (mounted) setState(() => _recentDirs = updated);
   }
 
   @override
@@ -54,9 +78,14 @@ class _WifiTransferScreenState extends State<WifiTransferScreen> {
     final dir = await FilePicker.platform
         .getDirectoryPath(dialogTitle: 'Choose folder to share');
     if (dir == null) return;
+    await _useDir(dir);
+  }
+
+  Future<void> _useDir(String dir) async {
     final wasRunning = _server.isRunning;
     if (wasRunning) await _server.stop();
     await _server.start(directory: dir);
+    await _saveRecentDir(dir);
     if (mounted) setState(() {});
   }
 
@@ -253,6 +282,11 @@ class _WifiTransferScreenState extends State<WifiTransferScreen> {
                 ),
               ),
 
+              if (_recentDirs.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                _buildRecentDirs(scheme),
+              ],
+
               if (_error != null) ...[
                 const SizedBox(height: 12),
                 Container(
@@ -329,6 +363,63 @@ class _WifiTransferScreenState extends State<WifiTransferScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildRecentDirs(ColorScheme scheme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Recent folders',
+            style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: scheme.onSurface.withAlpha(120))),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: _recentDirs.map((dir) {
+            final name = dir.split('/').last;
+            final isCurrent = dir == _server.serveDirectory;
+            return GestureDetector(
+              onTap: () => _useDir(dir),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: isCurrent
+                      ? const Color(0xFF6C63FF).withAlpha(40)
+                      : scheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: isCurrent
+                        ? const Color(0xFF6C63FF).withAlpha(120)
+                        : Colors.transparent,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.folder_rounded,
+                        size: 13,
+                        color: isCurrent
+                            ? const Color(0xFF6C63FF)
+                            : scheme.onSurface.withAlpha(140)),
+                    const SizedBox(width: 5),
+                    Text(name,
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: isCurrent
+                                ? const Color(0xFF6C63FF)
+                                : scheme.onSurface.withAlpha(180))),
+                  ],
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      ],
     );
   }
 
