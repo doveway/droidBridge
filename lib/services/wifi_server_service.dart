@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:mime/mime.dart';
 import 'package:path/path.dart' as p;
@@ -176,6 +177,20 @@ a:hover{text-decoration:underline}
 .btn:disabled{opacity:.45;cursor:default}
 .btn.done{background:linear-gradient(135deg,#22c55e,#16a34a)}
 
+/* conflict modal */
+.overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:100;align-items:center;justify-content:center}
+.overlay.show{display:flex}
+.modal{background:#1a1a2e;border:1px solid #2a2a3a;border-radius:18px;padding:24px;max-width:320px;width:90%;text-align:center}
+.modal h3{font-size:16px;font-weight:700;margin-bottom:8px}
+.modal p{font-size:13px;color:#aaa;margin-bottom:18px;line-height:1.5}
+.modal .mname{color:#e8e8f0;font-weight:600}
+.mbtn-row{display:flex;flex-direction:column;gap:8px}
+.mbtn{border:none;border-radius:10px;padding:11px;font-size:13px;font-weight:600;cursor:pointer;transition:opacity .2s}
+.mbtn:active{opacity:.7}
+.mbtn.replace{background:#ef4444;color:#fff}
+.mbtn.keepboth{background:linear-gradient(135deg,#6c63ff,#5a52e0);color:#fff}
+.mbtn.skip{background:#2a2a3a;color:#aaa}
+
 /* files table */
 .tbl-wrap{background:#16161f;border:1px solid #2a2a3a;border-radius:16px;overflow:hidden}
 .tbl-wrap h2{padding:14px 16px;font-size:13px;font-weight:600;color:#888;border-bottom:1px solid #2a2a3a}
@@ -216,6 +231,19 @@ tr:hover td{background:#1a1a28}
       <div class="pb"><div class="pf" id="op"></div></div>
     </div>
     <button class="btn" id="ubtn" onclick="startUpload()">Upload</button>
+  </div>
+</div>
+
+<!-- Conflict modal -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <h3>File already exists</h3>
+    <p><span class="mname" id="m-name"></span><br>already exists on Mac. What should we do?</p>
+    <div class="mbtn-row">
+      <button class="mbtn replace" onclick="resolveConflict('overwrite')">Replace</button>
+      <button class="mbtn keepboth" onclick="resolveConflict('keepboth')">Keep Both</button>
+      <button class="mbtn skip" onclick="resolveConflict('skip')">Skip</button>
+    </div>
   </div>
 </div>
 
@@ -342,6 +370,11 @@ function uploadOne(i) {
   });
 
   xhr.addEventListener('load', function() {
+    if (xhr.status === 409) {
+      var resp = JSON.parse(xhr.responseText);
+      showConflict(resp.conflict, resp.suggested, i, f);
+      return;
+    }
     doneBytes += f.size;
     if (xhr.status === 200) {
       document.getElementById('pf-' + i).style.width = '100%';
@@ -369,6 +402,61 @@ function setSt(i, text, cls) {
   var fi = document.getElementById('fi-' + i);
   el.textContent = text;
   fi.className = 'fi' + (cls ? ' ' + cls : '');
+}
+
+var _conflictIndex = -1;
+var _conflictFile = null;
+
+function showConflict(name, suggested, idx, file) {
+  _conflictIndex = idx;
+  _conflictFile = file;
+  document.getElementById('m-name').textContent = name;
+  document.getElementById('overlay').classList.add('show');
+  setSt(idx, '⚠ Conflict', '');
+}
+
+function resolveConflict(action) {
+  document.getElementById('overlay').classList.remove('show');
+  var idx = _conflictIndex;
+  var f = _conflictFile;
+  if (action === 'skip') {
+    doneBytes += f.size;
+    setSt(idx, '— Skipped', '');
+    uploadOne(idx + 1);
+    return;
+  }
+  // Re-upload with chosen action
+  var fd = new FormData();
+  fd.append('files', f, f.name);
+  var startTime = Date.now();
+  setSt(idx, 'Uploading…', '');
+  var xhr2 = new XMLHttpRequest();
+  xhr2.upload.addEventListener('progress', function(e) {
+    if (!e.lengthComputable) return;
+    var pct = Math.round(e.loaded / e.total * 100);
+    var speed = e.loaded / ((Date.now() - startTime) / 1000 || 0.001);
+    document.getElementById('pf-' + idx).style.width = pct + '%';
+    document.getElementById('pct-' + idx).textContent = pct + '%';
+    setSt(idx, fmt(speed) + '/s', '');
+  });
+  xhr2.addEventListener('load', function() {
+    doneBytes += f.size;
+    if (xhr2.status === 200) {
+      document.getElementById('pf-' + idx).style.width = '100%';
+      document.getElementById('pf-' + idx).classList.add('done');
+      document.getElementById('pct-' + idx).textContent = '100%';
+      setSt(idx, '✓ Uploaded', 'done');
+    } else {
+      setSt(idx, '✗ Failed', 'err');
+    }
+    uploadOne(idx + 1);
+  });
+  xhr2.addEventListener('error', function() {
+    setSt(idx, '✗ Network error', 'err');
+    uploadOne(idx + 1);
+  });
+  xhr2.open('POST', '/upload/' + UPLOAD_DIR + '?action=' + action);
+  xhr2.send(fd);
 }
 
 // drag-and-drop
@@ -432,12 +520,21 @@ drop.addEventListener('drop', function(e) {
       final destDir = p.join(_serveDir!, Uri.decodeComponent(dir));
       Directory(destDir).createSync(recursive: true);
 
+      final action = req.url.queryParameters['action']; // 'overwrite' | 'keepboth'
+
       final bytes = await req.read().toList();
       final body = bytes.expand((b) => b).toList();
 
-      final savedFiles = _parseAndSaveMultipart(body, boundary, destDir);
+      final result = _parseAndSaveMultipart(body, boundary, destDir, action: action);
 
-      for (final path in savedFiles) {
+      if (result.conflict != null) {
+        final suggested = _nextAvailableName(destDir, result.conflict!);
+        return Response(409,
+          body: jsonEncode({'conflict': result.conflict, 'suggested': suggested}),
+          headers: {'content-type': 'application/json'});
+      }
+
+      for (final path in result.saved) {
         onFileReceived?.call(path);
       }
 
@@ -448,13 +545,21 @@ drop.addEventListener('drop', function(e) {
     }
   }
 
+  String _nextAvailableName(String dir, String filename) {
+    final ext = p.extension(filename);
+    final base = p.basenameWithoutExtension(filename);
+    var i = 1;
+    while (File(p.join(dir, '$base ($i)$ext')).existsSync()) i++;
+    return '$base ($i)$ext';
+  }
+
   String? _extractBoundary(String contentType) {
     final match = RegExp(r'boundary="?([^\s;"]+)"?').firstMatch(contentType);
     return match?.group(1);
   }
 
-  List<String> _parseAndSaveMultipart(
-      List<int> body, String boundary, String destDir) {
+  _UploadResult _parseAndSaveMultipart(
+      List<int> body, String boundary, String destDir, {String? action}) {
     final sep = '--$boundary'.codeUnits;
     final saved = <String>[];
 
@@ -500,16 +605,27 @@ drop.addEventListener('drop', function(e) {
 
       if (filename != null && filename.isNotEmpty && fileData.isNotEmpty) {
         final safeName = p.basename(filename);
-        final dest = p.join(destDir, safeName);
-        final destFile = File(dest);
-        if (destFile.existsSync()) destFile.deleteSync();
-        destFile.writeAsBytesSync(fileData);
-        saved.add(dest);
+        final destFile = File(p.join(destDir, safeName));
+
+        if (destFile.existsSync() && action == null) {
+          return _UploadResult(saved: saved, conflict: safeName);
+        }
+
+        final String finalDest;
+        if (action == 'keepboth') {
+          finalDest = p.join(destDir, _nextAvailableName(destDir, safeName));
+        } else {
+          finalDest = destFile.path;
+          if (destFile.existsSync()) destFile.deleteSync();
+        }
+
+        File(finalDest).writeAsBytesSync(fileData);
+        saved.add(finalDest);
       }
 
       pos = nextSep;
     }
-    return saved;
+    return _UploadResult(saved: saved);
   }
 
   String _formatSize(int bytes) {
@@ -520,4 +636,10 @@ drop.addEventListener('drop', function(e) {
     }
     return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)}GB';
   }
+}
+
+class _UploadResult {
+  final List<String> saved;
+  final String? conflict;
+  const _UploadResult({required this.saved, this.conflict});
 }
