@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'screens/usb_transfer_screen.dart';
 import 'screens/wifi_transfer_screen.dart';
+import 'services/auto_launch_service.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -19,12 +21,54 @@ class Mac2AndroidApp extends StatefulWidget {
 
 class _Mac2AndroidAppState extends State<Mac2AndroidApp> {
   ThemeMode _themeMode = ThemeMode.dark;
+  bool _autoLaunch = false;
+  final _autoLaunchService = AutoLaunchService();
 
-  void toggleTheme() =>
-      setState(() => _themeMode =
-          _themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark);
+  @override
+  void initState() {
+    super.initState();
+    _loadPrefs();
+  }
+
+  Future<void> _loadPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    final enabled = await _autoLaunchService.isEnabled();
+    setState(() {
+      _themeMode = (prefs.getBool('darkMode') ?? true)
+          ? ThemeMode.dark
+          : ThemeMode.light;
+      _autoLaunch = enabled;
+    });
+  }
+
+  void toggleTheme() async {
+    final next = _themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+    setState(() => _themeMode = next);
+    final prefs = await SharedPreferences.getInstance();
+    prefs.setBool('darkMode', next == ThemeMode.dark);
+  }
 
   bool get isDark => _themeMode == ThemeMode.dark;
+
+  bool get autoLaunch => _autoLaunch;
+
+  Future<void> toggleAutoLaunch(BuildContext context) async {
+    try {
+      if (_autoLaunch) {
+        await _autoLaunchService.disable();
+        setState(() => _autoLaunch = false);
+      } else {
+        await _autoLaunchService.enable();
+        setState(() => _autoLaunch = true);
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Auto-launch error: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -100,19 +144,10 @@ class _AppShellState extends State<AppShell> {
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Row(
               children: [
-                Container(
+                Image.asset(
+                  'assets/app_icon.png',
                   width: 28,
                   height: 28,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [scheme.primary, scheme.tertiary],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(Icons.swap_horiz,
-                      color: Colors.white, size: 16),
                 ),
                 const SizedBox(width: 10),
                 Text('droidBridge',
@@ -137,6 +172,28 @@ class _AppShellState extends State<AppShell> {
                   onTap: () => setState(() => _tab = 1),
                 ),
                 const Spacer(),
+                Tooltip(
+                  message: appState?.autoLaunch == true
+                      ? 'Auto-open on device connect: ON — click to disable'
+                      : 'Auto-open on device connect: OFF — click to enable',
+                  child: IconButton(
+                    icon: Icon(
+                      Icons.phonelink_rounded,
+                      size: 20,
+                      color: appState?.autoLaunch == true
+                          ? scheme.primary
+                          : scheme.onSurface.withAlpha(100),
+                    ),
+                    onPressed: () =>
+                        appState?.toggleAutoLaunch(context),
+                    style: IconButton.styleFrom(
+                      backgroundColor: appState?.autoLaunch == true
+                          ? scheme.primary.withAlpha(25)
+                          : Colors.transparent,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
                 IconButton(
                   icon: Icon(
                     appState?.isDark == true

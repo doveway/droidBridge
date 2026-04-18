@@ -223,11 +223,13 @@ class AdbService {
     // This mirrors what Android apps do via MediaScannerConnection.scanFile()
     // / ContentValues — the most reliable way to appear at top of Recent.
     if (nowSec.isNotEmpty) {
+      final collectionUri = _collectionUri(mimeType);
+      final isDownload = collectionUri.contains('downloads');
       try {
         await Process.run(bin, [
           '-s', device, 'shell',
           'content', 'insert',
-          '--uri', _collectionUri(mimeType),
+          '--uri', collectionUri,
           '--bind', '_display_name:s:$fileName',
           '--bind', '_data:s:$filePath',
           '--bind', 'relative_path:s:$relativePath',
@@ -236,6 +238,20 @@ class AdbService {
           '--bind', 'date_modified:i:$nowSec',
           '--bind', '_size:i:$fileSize',
           '--bind', 'is_pending:i:0',
+          if (isDownload) ...['--bind', 'is_download:i:1'],
+        ]);
+      } catch (_) {}
+
+      // If insert failed (entry already existed), update timestamps directly so
+      // the file rises to the top of Recent Files.
+      try {
+        await Process.run(bin, [
+          '-s', device, 'shell',
+          'content', 'update',
+          '--uri', 'content://media/external/file',
+          '--where', "_data='$filePath'",
+          '--bind', 'date_added:i:$nowSec',
+          '--bind', 'date_modified:i:$nowSec',
         ]);
       } catch (_) {}
     }

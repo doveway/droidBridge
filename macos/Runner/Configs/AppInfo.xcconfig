@@ -5,10 +5,10 @@
 // 'flutter create' template.
 
 // The application's name. By default this is also the title of the Flutter window.
-PRODUCT_NAME = mac2android_transfer
+PRODUCT_NAME = droidBridge
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = com.mac2android.mac2androidTransfer
+PRODUCT_BUNDLE_IDENTIFIER = uk.co.coderholics.droidbridge
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 com.mac2android. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 droidBridge. All rights reserved.

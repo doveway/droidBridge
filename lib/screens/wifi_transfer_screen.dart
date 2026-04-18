@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
@@ -15,6 +16,15 @@ class _WifiTransferScreenState extends State<WifiTransferScreen> {
   final _server = WifiServerService();
   bool _starting = false;
   String? _error;
+  final List<String> _receivedFiles = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _server.onFileReceived = (path) {
+      if (mounted) setState(() => _receivedFiles.insert(0, path));
+    };
+  }
 
   @override
   void dispose() {
@@ -309,12 +319,57 @@ class _WifiTransferScreenState extends State<WifiTransferScreen> {
                 ],
               ),
 
+              if (_receivedFiles.isNotEmpty) ...[
+                const SizedBox(height: 24),
+                _buildReceivedFiles(scheme),
+              ],
               const SizedBox(height: 40),
               _buildHowItWorks(scheme),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildReceivedFiles(ColorScheme scheme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Received files',
+            style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: scheme.onSurface.withAlpha(160))),
+        const SizedBox(height: 10),
+        Container(
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            children: _receivedFiles.map((path) {
+              final name = path.split('/').last;
+              return ListTile(
+                leading: Icon(Icons.insert_drive_file_rounded,
+                    size: 18, color: scheme.primary),
+                title: Text(name,
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w500)),
+                subtitle: Text(path,
+                    style: TextStyle(
+                        fontSize: 11, color: scheme.onSurface.withAlpha(100)),
+                    overflow: TextOverflow.ellipsis),
+                trailing: IconButton(
+                  icon: const Icon(Icons.folder_open_rounded, size: 16),
+                  tooltip: 'Reveal in Finder',
+                  onPressed: () => Process.run('open', ['-R', path]),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+      ],
     );
   }
 

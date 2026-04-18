@@ -1,4 +1,4 @@
-name: mac2android_transfer
+name: droid_bridge
 description: "Transfer files between Mac and Android via USB (ADB) or WiFi."
 publish_to: 'none'
 
