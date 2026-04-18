@@ -263,6 +263,7 @@ var allDone = false;
 
 function onPick(picked) {
   files = Array.from(picked);
+  document.getElementById('fi').value = '';
   if (!files.length) return;
   allDone = false;
   renderList();
